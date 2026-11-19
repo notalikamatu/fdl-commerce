@@ -21,7 +21,6 @@ const fontPoppins = Poppins({
 const fontMont = Montserrat({
   variable: "--font-mont",
   subsets: ["latin"],
-  weight: ["400", "500", "600", "700"],
 });
 
 const fontLato = Lato({
@@ -109,7 +108,7 @@ export default function RootLayout({
             <CartProvider>
               <WishlistProvider>
                 <SessionExpiredNotification />
-                <div className="overflow-x-hidden">
+                <div className="overflow-x-clip">
                   <Navbar />
                   <Script
                     src="https://js.paystack.co/v1/inline.js"

@@ -13,6 +13,8 @@ export const useOrders = () => {
 
   const fetchOrders = async () => {
     if (!user?.token) {
+      setOrders([]);
+      setError(null);
       setLoading(false);
       return;
     }

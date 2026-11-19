@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { useAuth } from '@/context/AuthContext';
+import { ApiHelper } from '@/lib/api-helper';
 
 export interface Review {
   _id: string;
@@ -74,17 +75,15 @@ export const useReviews = () => {
   };
 
   const fetchReviewableProducts = async () => {
-    if (!user?.token) return;
+    if (!user?.token) {
+      setReviewableProducts([]);
+      return;
+    }
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/reviews/user/reviewable-products`,
-        {
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-          },
-        }
-      );
+      const response = await ApiHelper.fetch('/reviews/user/reviewable-products', {
+        requireAuth: true,
+      });
 
       if (!response.ok) throw new Error('Failed to fetch reviewable products');
 
@@ -108,12 +107,9 @@ export const useReviews = () => {
     if (!user?.token) return false;
 
     try {
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/reviews`, {
+      const response = await ApiHelper.fetch('/reviews', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${user.token}`,
-        },
+        requireAuth: true,
         body: JSON.stringify(reviewData),
       });
 
@@ -131,15 +127,10 @@ export const useReviews = () => {
     if (!user?.token) return false;
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/reviews/${reviewId}/helpful`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-          },
-        }
-      );
+      const response = await ApiHelper.fetch(`/reviews/${reviewId}/helpful`, {
+        method: 'POST',
+        requireAuth: true,
+      });
 
       return response.ok;
     } catch (err) {
@@ -152,15 +143,10 @@ export const useReviews = () => {
     if (!user?.token) return false;
 
     try {
-      const response = await fetch(
-        `${process.env.NEXT_PUBLIC_API_URL}/reviews/${reviewId}/unhelpful`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-          },
-        }
-      );
+      const response = await ApiHelper.fetch(`/reviews/${reviewId}/unhelpful`, {
+        method: 'POST',
+        requireAuth: true,
+      });
 
       return response.ok;
     } catch (err) {
@@ -188,6 +174,8 @@ export const useReviews = () => {
   useEffect(() => {
     if (user?.token) {
       fetchReviewableProducts();
+    } else {
+      setReviewableProducts([]);
     }
   }, [user?.token]);
 

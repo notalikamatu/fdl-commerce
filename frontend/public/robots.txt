@@ -10,7 +10,6 @@ Disallow: /api/
 Disallow: /checkout/
 Disallow: /cart/
 Disallow: /wishlist/
-Disallow: /login/
 Disallow: /register/
 Disallow: /forgot-password/
 Disallow: /reset-password/

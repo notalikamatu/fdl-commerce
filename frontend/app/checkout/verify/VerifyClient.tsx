@@ -5,6 +5,7 @@ import { useRouter, useSearchParams } from 'next/navigation';
 import { motion } from 'framer-motion';
 import { CheckCircle, XCircle } from 'lucide-react';
 import Link from 'next/link';
+import { ApiHelper } from '@/lib/api-helper';
 
 export default function VerifyClient() {
   const router = useRouter();
@@ -25,19 +26,12 @@ export default function VerifyClient() {
 
       try {
         const paymentReference = reference || trxref;
-        const token = localStorage.getItem('token');
 
-        const response = await fetch(
-          `${process.env.NEXT_PUBLIC_API_URL}/orders/paystack/verify`,
-          {
-            method: 'POST',
-            headers: {
-              'Content-Type': 'application/json',
-              Authorization: `Bearer ${token}`,
-            },
-            body: JSON.stringify({ reference: paymentReference }),
-          }
-        );
+        const response = await ApiHelper.fetch('/orders/paystack/verify', {
+          method: 'POST',
+          requireAuth: true,
+          body: JSON.stringify({ reference: paymentReference }),
+        });
 
         const data = await response.json();
 
@@ -54,9 +48,13 @@ export default function VerifyClient() {
           setStatus('error');
           setMessage(data.message || 'Payment verification failed');
         }
-      } catch {
+      } catch (err) {
         setStatus('error');
-        setMessage('An error occurred while verifying your payment');
+        setMessage(
+          err instanceof Error && err.message === 'SESSION_EXPIRED'
+            ? 'Your session expired. Please sign in again.'
+            : 'An error occurred while verifying your payment'
+        );
       }
     };
 

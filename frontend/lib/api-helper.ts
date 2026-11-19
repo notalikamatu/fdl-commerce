@@ -9,9 +9,57 @@ interface FetchOptions extends RequestInit {
 type SessionExpiredCallback = () => void;
 
 let sessionExpiredCallback: SessionExpiredCallback | null = null;
+let lastSessionExpiredAt = 0;
 
-export const setSessionExpiredCallback = (callback: SessionExpiredCallback) => {
+export const setSessionExpiredCallback = (callback: SessionExpiredCallback | null) => {
   sessionExpiredCallback = callback;
+};
+
+export const clearAuthStorage = () => {
+  if (typeof window === 'undefined') return;
+  localStorage.removeItem('token');
+  localStorage.removeItem('user');
+  sessionStorage.removeItem('token');
+  sessionStorage.removeItem('user');
+};
+
+export const getTokenExpirationMs = (token: string | null | undefined): number | null => {
+  if (!token) return null;
+  try {
+    const parts = token.split('.');
+    if (parts.length !== 3) return null;
+
+    const base64Url = parts[1];
+    const base64 = base64Url.replace(/-/g, '+').replace(/_/g, '/');
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=');
+    const payload = JSON.parse(atob(padded));
+
+    if (typeof payload.exp !== 'number') return null;
+    return payload.exp * 1000;
+  } catch {
+    return null;
+  }
+};
+
+export const isTokenExpired = (token: string | null | undefined): boolean => {
+  if (!token) return true;
+  const expMs = getTokenExpirationMs(token);
+  if (expMs === null) return true;
+  return Date.now() >= expMs;
+};
+
+export const notifySessionExpired = () => {
+  clearAuthStorage();
+
+  const now = Date.now();
+  if (now - lastSessionExpiredAt < 1000) {
+    return;
+  }
+  lastSessionExpiredAt = now;
+
+  if (sessionExpiredCallback) {
+    sessionExpiredCallback();
+  }
 };
 
 export class ApiHelper {
@@ -41,6 +89,14 @@ export class ApiHelper {
   ): Promise<Response> {
     const { requireAuth = false, headers = {}, ...restOptions } = options;
 
+    if (requireAuth) {
+      const token = this.getToken();
+      if (token && isTokenExpired(token)) {
+        notifySessionExpired();
+        throw new Error('SESSION_EXPIRED');
+      }
+    }
+
     const defaultHeaders = this.getHeaders(requireAuth);
     const mergedHeaders = { ...defaultHeaders, ...headers };
 
@@ -65,17 +121,7 @@ export class ApiHelper {
 
     // Handle session expiry (401 Unauthorized)
     if (response.status === 401) {
-      // Clear invalid token
-      if (typeof window !== 'undefined') {
-        localStorage.removeItem('token');
-        localStorage.removeItem('user');
-      }
-
-      // Trigger callback to handle session expiry
-      if (sessionExpiredCallback) {
-        sessionExpiredCallback();
-      }
-
+      notifySessionExpired();
       throw new Error('SESSION_EXPIRED');
     }
 
@@ -109,6 +155,11 @@ export class ApiHelper {
       throw new Error('Authentication required. Please login again.');
     }
 
+    if (isTokenExpired(token)) {
+      notifySessionExpired();
+      throw new Error('SESSION_EXPIRED');
+    }
+
     const url = endpoint.startsWith('http') ? endpoint : `${API_URL}${endpoint}`;
 
     console.log('File Upload Request:', {
@@ -134,15 +185,7 @@ export class ApiHelper {
 
     if (!response.ok) {
       if (response.status === 401) {
-        if (typeof window !== 'undefined') {
-          localStorage.removeItem('token');
-          localStorage.removeItem('user');
-        }
-
-        if (sessionExpiredCallback) {
-          sessionExpiredCallback();
-        }
-
+        notifySessionExpired();
         throw new Error('SESSION_EXPIRED');
       }
 

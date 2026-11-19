@@ -7,6 +7,7 @@ import { Review, ReviewStats } from '@/hooks/useReviews';
 import { ReviewForm } from './ReviewForm';
 import { useAuth } from '@/context/AuthContext';
 import { useReviews } from '@/hooks/useReviews';
+import { ApiHelper } from '@/lib/api-helper';
 
 interface ProductReviewsProps {
   productId: string;
@@ -117,18 +118,15 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({
   };
 
   const fetchUserReviewableProducts = async () => {
-    if (!user?.token) return;
+    if (!user?.token) {
+      setReviewableProducts([]);
+      setUserCanReview(false);
+      return;
+    }
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const url = `${apiUrl}/reviews/user/reviewable-products`;
-      
-      console.log('Fetching reviewable products from:', url);
-      
-      const response = await fetch(url, {
-        headers: {
-          Authorization: `Bearer ${user.token}`,
-        },
+      const response = await ApiHelper.fetch('/reviews/user/reviewable-products', {
+        requireAuth: true,
       });
 
       if (response.ok) {
@@ -155,6 +153,9 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({
     
     if (user) {
       fetchUserReviewableProducts();
+    } else {
+      setReviewableProducts([]);
+      setUserCanReview(false);
     }
   }, [productId, currentPage, user]);
 
@@ -245,17 +246,10 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({
     }));
 
     try {
-      const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001/api';
-      const response = await fetch(
-        `${apiUrl}/reviews/${reviewId}/${type}`,
-        {
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${user.token}`,
-            'Content-Type': 'application/json',
-          },
-        }
-      );
+      const response = await ApiHelper.fetch(`/reviews/${reviewId}/${type}`, {
+        method: 'POST',
+        requireAuth: true,
+      });
 
       if (response.ok) {
         // Refetch in background to ensure database sync
@@ -267,7 +261,8 @@ export const ProductReviews: React.FC<ProductReviewsProps> = ({
       }
     } catch (error) {
       console.error('Error voting:', error);
-      setVoteError('Failed to vote. Rolling back...');
+      const isExpired = error instanceof Error && error.message === 'SESSION_EXPIRED';
+      setVoteError(isExpired ? 'Your session expired. Please sign in again.' : 'Failed to vote. Rolling back...');
       setTimeout(() => setVoteError(null), 3000);
       
       // Rollback optimistic update

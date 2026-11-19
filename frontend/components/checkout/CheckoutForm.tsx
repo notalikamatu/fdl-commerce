@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { 
   Truck, Lock, ShoppingBag, MapPin, ChevronRight, 
-  ChevronLeft, CreditCard, Wallet, Smartphone 
+  ChevronLeft, CreditCard, Wallet, Smartphone, Check 
 } from 'lucide-react';
 import { useCart } from '@/context/CartContext';
 import { useAuth } from '@/context/AuthContext';
@@ -298,7 +298,7 @@ const initializePaystackPayment = (order: any) => {
   };
 
   const steps = [
-    { number: 1, title: deliveryMethod === 'delivery' ? 'Delivery' : 'PickUp', icon: deliveryMethod === 'delivery' ? Truck : MapPin },
+    { number: 1, title: deliveryMethod === 'delivery' ? 'Delivery' : 'Pick Up', icon: deliveryMethod === 'delivery' ? Truck : MapPin },
     { number: 2, title: 'Payment', icon: CreditCard },
     { number: 3, title: 'Review', icon: Lock },
   ];
@@ -308,38 +308,125 @@ const initializePaystackPayment = (order: any) => {
     <form onSubmit={(e) => e.preventDefault()}>
       <div className="max-w-4xl mx-auto">
         {/* Progress Steps */}
-        <motion.div 
-          className="flex justify-center mb-12"
-          initial={{ opacity: 0, y: -20 }}
+        <motion.nav
+          aria-label="Checkout progress"
+          className="w-full max-w-xl mx-auto mb-8 sm:mb-12 px-2 sm:px-0"
+          initial={{ opacity: 0, y: -16 }}
           animate={{ opacity: 1, y: 0 }}
+          transition={{ duration: 0.35 }}
         >
-          <div className="flex items-center space-x-8">
-            {steps.map((stepItem, index) => (
-              <div key={stepItem.number} className="flex items-center">
-                <motion.div 
-                  className={`flex items-center justify-center w-12 h-12 rounded-full border-2 transition-all duration-300 ${
-                    step >= stepItem.number
-                      ? 'bg-black text-white border-black shadow-lg'
-                      : 'border-gray-300 text-gray-400'
-                  }`}
-                  whileHover={{ scale: 1.1 }}
+          <ol className="flex items-start w-full">
+            {steps.map((stepItem, index) => {
+              const isCurrent = step === stepItem.number;
+              const isCompleted = step > stepItem.number;
+              const Icon = stepItem.icon;
+
+              return (
+                <li
+                  key={stepItem.number}
+                  className={`flex items-start ${index < steps.length - 1 ? 'flex-1' : 'flex-none'}`}
                 >
-                  <stepItem.icon size={20} />
-                </motion.div>
-                <span className={`ml-3 text-sm font-medium transition-all duration-300 ${
-                  step >= stepItem.number ? 'text-black' : 'text-gray-400'
-                }`}>
-                  {stepItem.title}
-                </span>
-                {index < steps.length - 1 && (
-                  <div className={`w-16 h-0.5 mx-4 transition-all duration-300 ${
-                    step > stepItem.number ? 'bg-black' : 'bg-gray-300'
-                  }`} />
-                )}
-              </div>
-            ))}
-          </div>
-        </motion.div>
+                  <div className="flex flex-col items-center min-w-[64px] sm:min-w-[84px]">
+                    <div className="relative flex items-center justify-center w-11 h-11 sm:w-12 sm:h-12">
+                      {isCurrent && (
+                        <motion.span
+                          key={`pulse-${stepItem.number}`}
+                          className="absolute inset-0 rounded-full bg-black/20 pointer-events-none"
+                          initial={{ scale: 0.9, opacity: 0.6 }}
+                          animate={{ scale: [1, 1.42, 1.42], opacity: [0.45, 0, 0] }}
+                          transition={{
+                            duration: 1.8,
+                            repeat: Infinity,
+                            ease: 'easeOut',
+                          }}
+                        />
+                      )}
+
+                      <motion.button
+                        type="button"
+                        disabled={!isCompleted}
+                        onClick={() => {
+                          if (isCompleted) {
+                            setStep(stepItem.number);
+                            setError('');
+                          }
+                        }}
+                        aria-current={isCurrent ? 'step' : undefined}
+                        animate={{
+                          scale: isCurrent ? 1.15 : 1,
+                          y: isCurrent ? -2 : 0,
+                        }}
+                        transition={{
+                          type: 'spring',
+                          stiffness: 420,
+                          damping: 17,
+                        }}
+                        whileHover={isCompleted ? { scale: 1.08 } : undefined}
+                        whileTap={isCompleted ? { scale: 0.96 } : undefined}
+                        className={`relative z-10 flex items-center justify-center w-10 h-10 sm:w-11 sm:h-11 rounded-full border-2 transition-colors duration-300 ${
+                          isCurrent
+                            ? 'bg-black text-white border-black shadow-lg shadow-black/25 ring-4 ring-black/10 cursor-default'
+                            : isCompleted
+                              ? 'bg-black text-white border-black shadow-sm cursor-pointer hover:bg-gray-800'
+                              : 'bg-white border-gray-300 text-gray-400 cursor-default'
+                        }`}
+                      >
+                        <motion.span
+                          key={
+                            isCurrent
+                              ? `current-${stepItem.number}`
+                              : isCompleted
+                                ? `done-${stepItem.number}`
+                                : `idle-${stepItem.number}`
+                          }
+                          initial={{ scale: 0.4, rotate: isCurrent ? -14 : 0, opacity: 0 }}
+                          animate={{ scale: 1, rotate: 0, opacity: 1 }}
+                          transition={{
+                            type: 'spring',
+                            stiffness: 500,
+                            damping: 16,
+                          }}
+                          className="flex items-center justify-center"
+                        >
+                          {isCompleted ? (
+                            <Check className="w-4 h-4 sm:w-5 sm:h-5 stroke-[2.5]" />
+                          ) : (
+                            <Icon className="w-4 h-4 sm:w-5 sm:h-5" />
+                          )}
+                        </motion.span>
+                      </motion.button>
+                    </div>
+
+                    <motion.span
+                      animate={{ scale: isCurrent ? 1.05 : 1 }}
+                      transition={{ type: 'spring', stiffness: 400, damping: 22 }}
+                      className={`mt-2 text-xs sm:text-sm text-center whitespace-nowrap transition-colors duration-300 ${
+                        isCurrent
+                          ? 'font-semibold text-black'
+                          : isCompleted
+                            ? 'font-medium text-gray-800'
+                            : 'font-normal text-gray-400'
+                      }`}
+                    >
+                      {stepItem.title}
+                    </motion.span>
+                  </div>
+
+                  {index < steps.length - 1 && (
+                    <div className="flex-1 h-0.5 sm:h-1 bg-gray-200 rounded-full overflow-hidden mx-1.5 sm:mx-3 mt-[21px] sm:mt-[22px]">
+                      <motion.div
+                        className="h-full w-full bg-black rounded-full origin-left"
+                        initial={false}
+                        animate={{ scaleX: isCompleted ? 1 : 0 }}
+                        transition={{ duration: 0.35, ease: 'easeInOut' }}
+                      />
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ol>
+        </motion.nav>
 
         <AnimatePresence mode="wait">
           {error && (

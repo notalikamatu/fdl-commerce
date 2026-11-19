@@ -27,7 +27,12 @@ export default function CallbackClient() {
         Authorization: `Bearer ${token}`,
       },
     })
-      .then(res => res.json())
+      .then(async res => {
+        if (!res.ok) {
+          throw new Error('Authentication failed');
+        }
+        return res.json();
+      })
       .then(userData => {
         localStorage.setItem('user', JSON.stringify(userData));
         setStatus('success');
@@ -35,6 +40,8 @@ export default function CallbackClient() {
         setTimeout(() => router.replace('/dashboard'), 2000);
       })
       .catch(() => {
+        localStorage.removeItem('token');
+        localStorage.removeItem('user');
         setStatus('error');
         setMessage('Failed to complete authentication');
       });
@@ -52,7 +59,12 @@ export default function CallbackClient() {
         {status === 'error' && (
           <>
             <p className="text-red-600">{message}</p>
-            <button onClick={() => router.push('/login')}>Back to Login</button>
+            <button
+              onClick={() => router.push('/')}
+              className="mt-4 px-4 py-2 bg-black text-white rounded-lg hover:bg-gray-800 transition-colors"
+            >
+              Back to Home
+            </button>
           </>
         )}
       </motion.div>

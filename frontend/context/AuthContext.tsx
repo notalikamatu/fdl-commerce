@@ -1,7 +1,14 @@
 "use client";
 export const dynamic = "force-dynamic";
 
-import React, { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
+import {
+  ApiHelper,
+  clearAuthStorage,
+  getTokenExpirationMs,
+  isTokenExpired,
+  notifySessionExpired,
+} from '@/lib/api-helper';
 
 interface User {
   id: string;
@@ -31,15 +38,129 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
 
+  const logout = useCallback(() => {
+    setUser(null);
+    clearAuthStorage();
+  }, []);
+
+  const expireSession = useCallback(() => {
+    logout();
+    notifySessionExpired();
+  }, [logout]);
+
+  // Hydrate and validate saved session on mount
   useEffect(() => {
-    if (typeof window !== "undefined") {
-      const savedUser = localStorage.getItem('user');
-      const token = localStorage.getItem('token');
-      if (savedUser && token) {
-        setUser({ ...JSON.parse(savedUser), token });
-      }
+    if (typeof window === "undefined") {
+      setLoading(false);
+      return;
     }
+
+    const savedUser = localStorage.getItem('user');
+    const token = localStorage.getItem('token');
+
+    if (!savedUser || !token) {
+      if (savedUser || token) {
+        clearAuthStorage();
+      }
+      setLoading(false);
+      return;
+    }
+
+    if (isTokenExpired(token)) {
+      expireSession();
+      setLoading(false);
+      return;
+    }
+
+    try {
+      const parsedUser = JSON.parse(savedUser);
+      setUser({ ...parsedUser, token });
+    } catch {
+      clearAuthStorage();
+      setUser(null);
+      setLoading(false);
+      return;
+    }
+
     setLoading(false);
+
+    // Verify token validity with the backend so revoked/invalidated sessions log out fully
+    let cancelled = false;
+    const apiUrl = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:1000';
+    fetch(`${apiUrl}/auth/profile`, {
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    })
+      .then((res) => {
+        if (!cancelled && res.status === 401) {
+          expireSession();
+        }
+      })
+      .catch(() => {
+        // Ignore transient network errors; local JWT expiry checks still enforce expiration
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [expireSession]);
+
+  // Proactively log out the moment the active JWT expires or when returning to the tab
+  useEffect(() => {
+    if (typeof window === "undefined" || !user?.token) return;
+
+    const token = user.token;
+    const expMs = getTokenExpirationMs(token);
+
+    if (expMs === null || expMs <= Date.now()) {
+      expireSession();
+      return;
+    }
+
+    const MAX_TIMEOUT_MS = 2_147_483_647;
+    const delayMs = Math.min(expMs - Date.now(), MAX_TIMEOUT_MS);
+    const timer = window.setTimeout(() => {
+      if (isTokenExpired(localStorage.getItem('token'))) {
+        expireSession();
+      }
+    }, delayMs);
+
+    const checkExpiry = () => {
+      const currentToken = localStorage.getItem('token');
+      if (!currentToken || isTokenExpired(currentToken)) {
+        expireSession();
+      }
+    };
+
+    const handleVisibilityChange = () => {
+      if (document.visibilityState === 'visible') {
+        checkExpiry();
+      }
+    };
+
+    window.addEventListener('focus', checkExpiry);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener('focus', checkExpiry);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
+    };
+  }, [user?.token, expireSession]);
+
+  // Keep logout state synchronized across browser tabs
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    const handleStorageChange = (event: StorageEvent) => {
+      if ((event.key === 'token' || event.key === 'user') && !event.newValue) {
+        setUser(null);
+      }
+    };
+
+    window.addEventListener('storage', handleStorageChange);
+    return () => window.removeEventListener('storage', handleStorageChange);
   }, []);
 
   const login = async (email: string, password: string) => {
@@ -246,13 +367,9 @@ const resetPassword = async (token: string, newPassword: string) => {
 
   const changePassword = async (currentPassword: string, newPassword: string) => {
     try {
-      const token = localStorage.getItem('token');
-      const response = await fetch(`${process.env.NEXT_PUBLIC_API_URL}/auth/change-password`, {
+      const response = await ApiHelper.fetch('/auth/change-password', {
         method: 'PATCH',
-        headers: { 
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
+        requireAuth: true,
         body: JSON.stringify({ currentPassword, newPassword }),
       });
 
@@ -265,14 +382,6 @@ const resetPassword = async (token: string, newPassword: string) => {
     } catch (error) {
       console.error('Change password error:', error);
       throw error;
-    }
-  };
-
-  const logout = () => {
-    setUser(null);
-    if (typeof window !== "undefined") {
-      localStorage.removeItem('user');
-      localStorage.removeItem('token');
     }
   };
 
